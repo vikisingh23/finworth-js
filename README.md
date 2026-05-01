@@ -154,11 +154,36 @@ function SIPCalculator({ monthly, rate, years }) {
 
 ---
 
+## MCP Server (Claude, Kiro, Cursor)
+
+Add to `.mcp.json` — any AI agent can call all finworth calculators as native tools:
+
+```json
+{
+  "finworth": {
+    "command": "npx",
+    "args": ["-y", "finworth", "--mcp"]
+  }
+}
+```
+
+Or if installed globally:
+```json
+{
+  "finworth": {
+    "command": "finworth-mcp"
+  }
+}
+```
+
+20 tools exposed: SIP, FD, RD, PPF, NPS, EPF, EMI, gratuity, HRA, income tax, stock P&L, capital gains, SWP, SSY, lumpsum, future cost, retirement, XIRR, CAGR.
+
+---
+
 ## Contributing
 
 PRs welcome. Ideas:
 - [ ] Workflows (financial health check, investment comparison)
-- [ ] MCP server for JS
 - [ ] Gold/Silver returns
 - [ ] Crypto tax (30% + 1% TDS)
 
