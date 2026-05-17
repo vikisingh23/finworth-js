@@ -1,6 +1,6 @@
 {
   "name": "finworth",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Indian financial calculators — MF, Stocks, FD, RD, PPF, NPS, EMI, Tax. Zero dependencies. Works in React, React Native, Node.js.",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
