@@ -23,6 +23,9 @@ const TOOLS = [
   { name: "retirement_corpus", fn: (a) => fw.retirementCorpus(a.monthlyExpense, a.currentAge, a.retirementAge), desc: "Retirement corpus + SIP needed", params: { monthlyExpense: "number", currentAge: "number", retirementAge: "number" }, req: ["monthlyExpense"] },
   { name: "xirr", fn: (a) => fw.xirr(a.cashflows.map(([d, v]) => [new Date(d), v])), desc: "XIRR for irregular cashflows", params: { cashflows: "array" }, req: ["cashflows"] },
   { name: "cagr", fn: (a) => fw.cagr(a.initial, a.final, a.years), desc: "Compound Annual Growth Rate", params: { initial: "number", final: "number", years: "number" }, req: ["initial", "final", "years"] },
+  { name: "salary_breakup", fn: (a) => fw.salaryBreakup(a.ctc, a.metro, a.epfOnFull), desc: "CTC to in-hand (Labour Code compliant, basic≥50%)", params: { ctc: "number", metro: "boolean", epfOnFull: "boolean" }, req: ["ctc"] },
+  { name: "esi_contribution", fn: (a) => fw.esiContribution(a.grossMonthly), desc: "ESI calculation (applicable if gross≤₹21K/month)", params: { grossMonthly: "number" }, req: ["grossMonthly"] },
+  { name: "compare_tax_regimes", fn: (a) => { const n = fw.incomeTaxSlab(a.income, 'new', a.fy || '2025-26'); const o = fw.incomeTaxSlab(a.income - (a.deductions || 0), 'old', a.fy || '2025-26'); return { fy: a.fy || '2025-26', new_regime: n.totalTax, old_regime: o.totalTax, recommendation: n.totalTax <= o.totalTax ? 'New' : 'Old', savings: Math.abs(n.totalTax - o.totalTax) }; }, desc: "Compare Old vs New tax regime (FY 2025-26)", params: { income: "number", deductions: "number", fy: "string" }, req: ["income"] },
 ];
 
 const toolList = TOOLS.map(t => ({ name: t.name, description: t.desc, inputSchema: { type: "object", properties: Object.fromEntries(Object.entries(t.params).map(([k, v]) => [k, { type: v, description: k }])), required: t.req } }));

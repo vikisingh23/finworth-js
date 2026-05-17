@@ -119,11 +119,11 @@ export function npsMaturity(monthly: number, rate = 0.10, years = 30, annuityPer
 
 // === EPF ===
 
-export function epfMaturity(basicDa: number, rate = 0.081, years = 30, annualIncrement = 0.05) {
+export function epfMaturity(basicDa: number, rate = 0.081, years = 30, annualIncrement = 0.05, contributeOnFull = false) {
   let balance = 0, totalEmployee = 0, totalEmployer = 0, basic = basicDa;
   for (let y = 0; y < years; y++) {
-    const cap = Math.min(basic, 15000);
-    const emp = cap * 0.12 * 12, er = cap * 0.0367 * 12;
+    const base = contributeOnFull ? basic : Math.min(basic, 15000);
+    const emp = base * 0.12 * 12, er = base * 0.0367 * 12;
     balance += emp + er; balance *= (1 + rate);
     totalEmployee += emp; totalEmployer += er; basic *= (1 + annualIncrement);
   }
@@ -154,11 +154,13 @@ export function emiAmortization(principal: number, rate: number, years: number) 
 
 // === GRATUITY ===
 
-export function gratuity(basicDa: number, yearsOfService: number, employeeType: 'private' | 'government' = 'private') {
+export function gratuity(basicDa: number, yearsOfService: number, employeeType: 'private' | 'government' | 'fixed-term' = 'private') {
   const completed = Math.round(yearsOfService);
   const amount = employeeType === 'government' ? basicDa * 15 * completed / 30 : basicDa * 15 * completed / 26;
   const taxExempt = Math.min(amount, 2000000);
-  return { eligible: yearsOfService >= 5, gratuityAmount: Math.round(amount), taxExempt: Math.round(taxExempt), taxable: Math.round(Math.max(amount - 2000000, 0)) };
+  // Labour Code: fixed-term workers eligible pro-rata (no 5-year minimum)
+  const eligible = employeeType === 'fixed-term' ? true : yearsOfService >= 5;
+  return { eligible, gratuityAmount: Math.round(amount), taxExempt: Math.round(taxExempt), taxable: Math.round(Math.max(amount - 2000000, 0)) };
 }
 
 // === SALARY ===
@@ -168,6 +170,48 @@ export function hraExemption(basic: number, hraReceived: number, rentPaid: numbe
   const pct = ab * (metro ? 0.50 : 0.40), rentMinus = Math.max(ar - ab * 0.10, 0);
   const exempt = Math.min(ah, pct, rentMinus);
   return { annualHraReceived: Math.round(ah), exemptAmount: Math.round(exempt), taxableHra: Math.round(ah - exempt) };
+}
+
+export function salaryBreakup(ctc: number, metro = true, epfOnFull = false) {
+  // Labour Code compliant: Basic ≥ 50% of gross wages
+  const basicMonthly = Math.round(ctc * 0.50 / 12);
+  const hraMonthly = Math.round(basicMonthly * (metro ? 0.50 : 0.40));
+  const epfBase = epfOnFull ? basicMonthly : Math.min(basicMonthly, 15000);
+  const employeePf = epfBase * 0.12 * 12;
+  const employerPf = epfBase * 0.12 * 12;
+  const employerPension = Math.min(epfBase, 15000) * 0.0833 * 12;
+  const gratuityAnnual = Math.round(basicMonthly * 15 / 26);
+  const grossMonthly = Math.round(ctc / 12);
+  const esiApplicable = grossMonthly <= 21000;
+  const esiEmployee = esiApplicable ? Math.round(grossMonthly * 0.0075 * 12) : 0;
+  const esiEmployer = esiApplicable ? Math.round(grossMonthly * 0.0325 * 12) : 0;
+  const specialAllowance = ctc - basicMonthly * 12 - hraMonthly * 12 - Math.round(employerPf) - Math.round(employerPension) - gratuityAnnual - esiEmployer;
+  const inHandAnnual = basicMonthly * 12 + hraMonthly * 12 + Math.max(specialAllowance, 0) - Math.round(employeePf) - esiEmployee;
+  return {
+    basicAnnual: basicMonthly * 12,
+    basicMonthly,
+    hraAnnual: hraMonthly * 12,
+    hraMonthly,
+    specialAllowance: Math.round(Math.max(specialAllowance, 0)),
+    employeePf: Math.round(employeePf),
+    employerPf: Math.round(employerPf),
+    employerPension: Math.round(employerPension),
+    gratuityProvision: gratuityAnnual,
+    esiEmployee,
+    esiEmployer,
+    esiApplicable,
+    grossAnnual: ctc,
+    inHandAnnual: Math.round(inHandAnnual),
+    inHandMonthly: Math.round(inHandAnnual / 12),
+    note: 'Labour Code compliant (Basic ≥ 50% of gross wages)'
+  };
+}
+
+export function esiContribution(grossMonthly: number) {
+  if (grossMonthly > 21000) return { applicable: false, employee: 0, employer: 0, total: 0 };
+  const employee = Math.round(grossMonthly * 0.0075);
+  const employer = Math.round(grossMonthly * 0.0325);
+  return { applicable: true, employee, employer, total: employee + employer, annualEmployee: employee * 12, annualEmployer: employer * 12 };
 }
 
 // === PLANNING ===
@@ -202,12 +246,28 @@ export function retirementCorpus(monthlyExpense: number, currentAge = 30, retire
 
 // === TAX ===
 
-export function incomeTaxSlab(income: number, regime: 'old' | 'new' = 'new', fy = '2024-25') {
-  const slabs = regime === 'new' && fy === '2024-25'
-    ? [[300000, 0], [400000, 0.05], [300000, 0.10], [200000, 0.15], [300000, 0.20], [Infinity, 0.30]] as const
-    : [[250000, 0], [250000, 0.05], [500000, 0.20], [Infinity, 0.30]] as const;
-  const stdDeduction = regime === 'new' && fy === '2024-25' ? 75000 : 50000;
-  const rebateLimit = regime === 'new' ? 700000 : 500000;
+export function incomeTaxSlab(income: number, regime: 'old' | 'new' = 'new', fy = '2025-26') {
+  let slabs: readonly (readonly [number, number])[];
+  let stdDeduction: number;
+  let rebateLimit: number;
+
+  if (regime === 'new') {
+    if (fy === '2025-26') {
+      slabs = [[400000, 0], [400000, 0.05], [400000, 0.10], [400000, 0.15], [400000, 0.20], [400000, 0.25], [Infinity, 0.30]];
+      stdDeduction = 75000;
+      rebateLimit = 1200000;
+    } else {
+      // FY 2024-25
+      slabs = [[300000, 0], [400000, 0.05], [300000, 0.10], [200000, 0.15], [300000, 0.20], [Infinity, 0.30]];
+      stdDeduction = 75000;
+      rebateLimit = 700000;
+    }
+  } else {
+    slabs = [[250000, 0], [250000, 0.05], [500000, 0.20], [Infinity, 0.30]];
+    stdDeduction = 50000;
+    rebateLimit = 500000;
+  }
+
   const taxable = Math.max(income - stdDeduction, 0);
   let tax = 0, remaining = taxable;
   for (const [limit, rate] of slabs) { if (remaining <= 0) break; const t = Math.min(remaining, limit); tax += t * rate; remaining -= t; }
